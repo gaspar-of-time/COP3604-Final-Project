@@ -64,12 +64,20 @@ print('SOURCES:', json.dumps(sources))
 run_fe_load_test() {
   log "--- FRONT-END LOAD TEST (ab -n 5000 -c 50) ---"
   command -v ab &>/dev/null || { skip "2. apache2-utils (ab) not installed"; return; }
-  local out failed
+  local out failed non2xx hosts
   out=$(ab -n 5000 -c 50 "http://${LB_IP}/" 2>&1)
   echo "${out}" | tee -a "${LOG}"
   failed=$(echo "${out}" | awk '/^Failed requests:/ {print $3}')
-  [[ "${failed}" == "0" ]] && pass "2a. 0 failed requests" || fail "2a. ${failed} failed requests"
-  skip "2b. Verify X-Served-By / web scale-up to 6 on VM via docker compose ps & logs"
+  non2xx=$(echo "${out}" | awk '/^Non-2xx responses:/ {print $3}')
+  [[ "${failed:-1}" == "0" && "${non2xx:-0}" == "0" ]] \
+    && pass "2a. 0 failed/non-2xx requests" || fail "2a. failed=${failed:-?} non2xx=${non2xx:-?}"
+
+  # Verify multiple web replicas serve traffic via X-Served-By header.
+  hosts=$(for _ in $(seq 1 12); do curl -sI --max-time 5 "http://${LB_IP}/" | awk 'tolower($1)=="x-served-by:" {gsub("\r",""); print $2}'; done | sort -u)
+  log "  X-Served-By replicas seen: $(echo "${hosts}" | tr '\n' ' ')"
+  [[ $(echo "${hosts}" | wc -l) -ge 3 ]] \
+    && pass "2b. At least 3 web replicas served traffic" || fail "2b. Fewer than 3 web replicas seen"
+  skip "2c. Verify autoscaling to 6 on VM under sustained load via docker compose ps"
 }
 
 run_ai_load_test() {
@@ -79,16 +87,17 @@ run_ai_load_test() {
   echo "{\"question\":\"${KNOWN_QUESTION}\"}" > "${body}"
 
   for c in 1 5 10; do
-    local total=$(( c * 5 )) out failed p95 p50 err
+    local total=$(( c * 5 )) out failed non2xx total_err p95 p50 err
     out=$(ab -n "${total}" -c "${c}" -p "${body}" -T "application/json" "http://${LB_IP}/ask" 2>&1 || true)
     echo "${out}" | tee -a "${LOG}"
     failed=$(echo "${out}" | awk '/^Failed requests:/ {print $3}')
+    non2xx=$(echo "${out}" | awk '/^Non-2xx responses:/ {print $3}')
     p50=$(echo "${out}" | awk '/50%/ {print $2}')
     p95=$(echo "${out}" | awk '/95%/ {print $2}')
-    log "  c=${c}: p50=${p50:-?}ms p95=${p95:-?}ms failed=${failed:-?}/${total}"
-    err=100
-    [[ "${failed:-}" =~ ^[0-9]+$ ]] && err=$(( failed * 100 / total ))
-    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5%"
+    total_err=$(( ${failed:-0} + ${non2xx:-0} ))
+    log "  c=${c}: p50=${p50:-?}ms p95=${p95:-?}ms failed=${failed:-?} non2xx=${non2xx:-0}/${total}"
+    err=$(( total_err * 100 / total ))
+    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5% (check if /ask 429 rate limit triggered)"
     if [[ "${p95:-}" =~ ^[0-9]+$ ]] && [[ $(( p95 / 1000 )) -lt 120 ]]; then
       pass "3. c=${c}: p95 < 120s"
     else
