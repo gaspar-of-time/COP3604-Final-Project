@@ -1,0 +1,15 @@
+# Systemd unit keeping the web tier CPU autoscaler daemon running on boot.
+[Unit]
+Description=Web Tier Docker Compose Autoscaler
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/opt/app/scripts/autoscaler.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
