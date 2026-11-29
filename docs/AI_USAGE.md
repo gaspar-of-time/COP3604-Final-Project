@@ -4,4 +4,5 @@ Generative AI coding assistants were used during this project to help scaffold d
 
 ## Tools Used
 
-- _Add AI tool and model name(s) used by team members here (e.g., Antigravity / Gemini, Claude Code, ChatGPT)._
+- **Antigravity** (Google Gemini and Anthropic Claude models): used to draft and review Terraform HCL, Docker Compose, shell automation, FastAPI/ingestion code, monitoring configs, and validation test scripts.
+- All outputs were reviewed by the team; no secrets, credentials, passwords, or service-account keys were shared with AI tools.
