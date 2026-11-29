@@ -34,9 +34,9 @@ request_latency = Histogram(
     "web_request_duration_seconds",
     "Request latency",
     ["path"],
-    buckets=[0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
+    buckets=[0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300],
 )
-ttft_histogram = Histogram("web_ttft_seconds", "Time to first token", buckets=[0.1, 0.25, 0.5, 1, 2, 5, 10, 30])
+ttft_histogram = Histogram("web_ttft_seconds", "Time to first token", buckets=[0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60])
 tps_histogram = Histogram("web_tokens_per_second", "Tokens per second", buckets=[0.5, 1, 2, 5, 10, 20, 50])
 
 db_pool: asyncpg.Pool | None = None
