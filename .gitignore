@@ -1,0 +1,16 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.env
+*.env
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+__pycache__/
+*.gguf
+*.bin
+*.safetensors
+data/db/
