@@ -1,0 +1,12 @@
+# Prometheus alert rules for inference replica availability.
+groups:
+  - name: ai_app_alerts
+    rules:
+      - alert: InferenceReplicaDown
+        expr: sum(haproxy_server_status{proxy="ollama_back",state="UP"}) < 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Less than 2 Ollama inference replicas are UP"
+          description: "Only {{ $value }} inference replica(s) are healthy."

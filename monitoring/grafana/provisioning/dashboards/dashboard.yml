@@ -1,0 +1,7 @@
+# Provisions Grafana dashboard JSON files from /var/lib/grafana/dashboards.
+apiVersion: 1
+providers:
+  - name: default
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
