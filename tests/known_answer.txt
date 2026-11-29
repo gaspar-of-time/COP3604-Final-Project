@@ -1,0 +1,3 @@
+Question: What gcloud command is used to generate application default credentials for the Terraform Google provider?
+Expected answer substring: gcloud auth application-default login
+Source file: data/guides/getting_started.html.markdown
