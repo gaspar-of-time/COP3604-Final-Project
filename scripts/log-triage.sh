@@ -2,7 +2,7 @@
 # Extra Credit: read-only local-LLM log triage (redacts secrets/IPs, never executes LLM output).
 set -euo pipefail
 
-LINES="${1:-150}"
+LINES="${1:-40}"
 MODEL="qwen2.5:1.5b-instruct"
 COMPOSE_FILE="/opt/app/compose/docker-compose.yml"
 ENV_FILE="/run/app-secrets.env"
@@ -26,7 +26,7 @@ LOGS=$(
 
 SYSTEM_PROMPT="Summarize these incident logs with: 1. WHAT FAILED, 2. WHEN, 3. LIKELY CAUSE, 4. SUGGESTED NEXT STEP. Do not output executable commands."
 PAYLOAD=$(jq -n --arg model "${MODEL}" --arg sys "${SYSTEM_PROMPT}" --arg usr "${LOGS}" \
-  '{model: $model, stream: false, messages: [{role: "system", content: $sys}, {role: "user", content: $usr}]}')
+  '{model: $model, stream: false, options: {num_ctx: 8192}, messages: [{role: "system", content: $sys}, {role: "user", content: $usr}]}')
 
 # Port 11434 is internal-only on backend_net; query infer-lb via the running web container.
 RESPONSE=$(printf '%s' "${PAYLOAD}" | docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" \
