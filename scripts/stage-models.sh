@@ -30,11 +30,12 @@ gcloud compute instances attach-disk "$TMP_VM" --disk="$TMP_DISK" --zone="$ZONE"
 
 # Wait for IAP SSH readiness
 SSH_READY=0
-for _ in $(seq 1 30); do
+for i in $(seq 1 30); do
   if gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap --command="echo ok" 2>/dev/null | grep -q "ok"; then
     SSH_READY=1
     break
   fi
+  echo "SSH FAILED, WAITING 10 SECONDS"
   sleep 10
 done
 [[ "$SSH_READY" -eq 1 ]] || { echo "ERROR: SSH timeout" >&2; exit 1; }
@@ -43,6 +44,7 @@ mkdir -p docs
 gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap --command="lscpu" > docs/cpu-check.txt
 
 # Provision LVM /models, verify AVX2, pull/verify models, then detach cleanly.
+echo "getting ready to ssh"
 gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap -- bash << 'ENDSSH'
 set -euo pipefail
 grep -qi avx2 /proc/cpuinfo || { echo "ERROR: AVX2 required" >&2; exit 1; }
