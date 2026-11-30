@@ -23,7 +23,7 @@ trap '
 gcloud compute instances create "$TMP_VM" \
   --project="$PROJECT_ID" --zone="$ZONE" --machine-type=e2-standard-4 \
   --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
-  --boot-disk-size=20GB --boot-disk-type=pd-balanced --no-address
+  --boot-disk-size=20GB --boot-disk-type=pd-balanced
 
 gcloud compute disks create "$TMP_DISK" --project="$PROJECT_ID" --zone="$ZONE" --size=20GB --type=pd-balanced
 gcloud compute instances attach-disk "$TMP_VM" --disk="$TMP_DISK" --zone="$ZONE" --project="$PROJECT_ID" --device-name=models-disk
@@ -46,9 +46,8 @@ mkdir -p docs
 gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap --command="lscpu" > docs/cpu-check.txt
 
 # Provision LVM /models, verify AVX2, pull/verify models, then detach cleanly.
-gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap -- bash << 'ENDSSH'
+gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap -- sudo bash << 'ENDSSH'
 set -euo pipefail
-sudo su -
 grep -qi avx2 /proc/cpuinfo || { echo "ERROR: AVX2 required" >&2; exit 1; }
 
 apt-get update -qq && apt-get install -y -qq lvm2 curl
@@ -56,6 +55,7 @@ DEV="/dev/disk/by-id/google-models-disk"
 pvcreate "$DEV" && vgcreate vg_models "$DEV" && lvcreate -l 100%FREE -n lv_models vg_models
 mkfs.ext4 -F /dev/vg_models/lv_models
 mkdir -p /models && mount /dev/vg_models/lv_models /models
+mkdir -p /models/ollama
 
 curl -fsSL https://get.docker.com | sh
 systemctl enable --now docker
