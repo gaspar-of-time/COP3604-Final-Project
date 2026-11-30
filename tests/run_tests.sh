@@ -83,12 +83,14 @@ run_fe_load_test() {
 run_ai_load_test() {
   log "--- AI LOAD TEST (c=1, 5, 10) ---"
   command -v ab &>/dev/null || { skip "3. apache2-utils (ab) not installed"; return; }
+  local ai_url="${AI_TARGET_URL:-http://${LB_IP}/ask}"
   local body="/tmp/ask_body.json"
   echo "{\"question\":\"${KNOWN_QUESTION}\"}" > "${body}"
 
   for c in 1 5 10; do
-    local total=$(( c * 5 )) out failed non2xx total_err p95 p50 err
-    out=$(ab -n "${total}" -c "${c}" -p "${body}" -T "application/json" "http://${LB_IP}/ask" 2>&1 || true)
+    sleep 15   # Let Nginx 30r/m burst=5 bucket drain between concurrency runs.
+    local total=$(( c == 1 ? 5 : c )) out failed non2xx total_err p95 p50 err
+    out=$(ab -n "${total}" -c "${c}" -p "${body}" -T "application/json" "${ai_url}" 2>&1 || true)
     echo "${out}" | tee -a "${LOG}"
     failed=$(echo "${out}" | awk '/^Failed requests:/ {print $3}')
     non2xx=$(echo "${out}" | awk '/^Non-2xx responses:/ {print $3}')
@@ -118,7 +120,8 @@ run_failover_test() {
   cid=$(docker ps --filter "name=ollama1" --format "{{.ID}}" | head -1 || true)
   [[ -n "${cid}" ]] || { fail "4. ollama1 container not found"; return; }
 
-  for _ in $(seq 1 6); do
+  sleep 15   # Ensure /ask rate-limit bucket is clear if run after rate-limit test.
+  for _ in $(seq 1 3); do
     curl -s -N --max-time 90 -H "Content-Type: application/json" \
       -d '{"question":"What is region_from_zone?"}' \
       "http://${LB_IP}/ask" >> "${RESULTS_DIR}/failover_${TIMESTAMP}.txt" 2>&1 &
@@ -126,6 +129,12 @@ run_failover_test() {
   sleep 2
   docker pause "${cid}"
   sleep 20
+
+  for _ in $(seq 1 2); do
+    curl -s -N --max-time 90 -H "Content-Type: application/json" \
+      -d '{"question":"What is region_from_zone?"}' \
+      "http://${LB_IP}/ask" >> "${RESULTS_DIR}/failover_${TIMESTAMP}.txt" 2>&1 &
+  done
 
   local metrics
   metrics=$(docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T infer-lb wget -qO- "http://127.0.0.1:8404/metrics" 2>/dev/null || true)
@@ -136,7 +145,7 @@ run_failover_test() {
   wait
   local ok_count
   ok_count=$(grep -c "sources" "${RESULTS_DIR}/failover_${TIMESTAMP}.txt" || echo 0)
-  [[ "${ok_count}" -gt 0 ]] && pass "4b. ${ok_count}/6 requests succeeded during failover" || fail "4b. No succeeded requests"
+  [[ "${ok_count}" -gt 0 ]] && pass "4b. ${ok_count}/5 requests succeeded during failover" || fail "4b. No succeeded requests"
 }
 
 run_rate_limit_test() {
