@@ -66,8 +66,8 @@ services:
   ollama1:
     image: ollama/ollama:0.5.7
     volumes:
-      # Validate :ro on first VM boot; switch to :rw if Ollama must write runtime files.
-      - /models/ollama:/root/.ollama:ro
+      # Mounted :rw so Ollama 0.5.7 can write runtime/key state alongside pre-staged weights.
+      - /models/ollama:/root/.ollama:rw
     networks:
       - backend_net
     environment:
@@ -94,7 +94,7 @@ services:
   ollama2:
     image: ollama/ollama:0.5.7
     volumes:
-      - /models/ollama:/root/.ollama:ro
+      - /models/ollama:/root/.ollama:rw
     networks:
       - backend_net
     environment:
