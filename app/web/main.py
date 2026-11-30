@@ -36,7 +36,7 @@ request_latency = Histogram(
     ["path"],
     buckets=[0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300],
 )
-ttft_histogram = Histogram("web_ttft_seconds", "Time to first token", buckets=[0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60])
+ttft_histogram = Histogram("web_ttft_seconds", "Time to first token", buckets=[0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 240])
 tps_histogram = Histogram("web_tokens_per_second", "Tokens per second", buckets=[0.5, 1, 2, 5, 10, 20, 50])
 
 db_pool: asyncpg.Pool | None = None
@@ -160,12 +160,12 @@ def sse_event(payload: dict) -> str:
 async def ask_stream(question: str):
     """Embed question, retrieve matching chunks, and stream generated tokens over SSE."""
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(EMBED_URL, json={"model": EMBED_MODEL, "prompt": question})
             resp.raise_for_status()
             embedding = resp.json()["embedding"]
     except Exception as exc:
-        logger.warning("Embedding failed: %s", exc)
+        logger.warning("Embedding failed: %r", exc)
         yield sse_event({"error": INFER_ERROR})
         return
 
@@ -173,7 +173,7 @@ async def ask_stream(question: str):
     try:
         async with db_pool.acquire() as conn:
             rows = await conn.fetch(
-                "SELECT doc_name, content FROM chunks ORDER BY embedding <=> $1::vector LIMIT 4",
+                "SELECT doc_name, content FROM chunks ORDER BY embedding <=> $1::vector LIMIT 3",
                 vec_str,
             )
     except Exception as exc:
@@ -184,7 +184,7 @@ async def ask_stream(question: str):
     sources = list(dict.fromkeys(r["doc_name"] for r in rows))
     context = "\n\n---\n\n".join(r["content"] for r in rows)
     prompt = (
-        "Answer the question using the Terraform Google Cloud documentation context below.\n\n"
+        "Answer concisely using the Terraform Google Cloud documentation context below.\n\n"
         f"Context:\n{context}\n\nQuestion: {question}\n\nAnswer:"
     )
 
@@ -193,11 +193,11 @@ async def ask_stream(question: str):
     tokens = 0
     ttft_recorded = False
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(290.0, connect=10.0)) as client:
             async with client.stream(
                 "POST",
                 GENERATE_URL,
-                json={"model": GEN_MODEL, "prompt": prompt, "stream": True, "options": {"num_predict": 512}},
+                json={"model": GEN_MODEL, "prompt": prompt, "stream": True, "options": {"num_predict": 200}},
             ) as gen_resp:
                 gen_resp.raise_for_status()
                 async for line in gen_resp.aiter_lines():
@@ -217,7 +217,7 @@ async def ask_stream(question: str):
                     if chunk.get("done", False):
                         break
     except Exception as exc:
-        logger.warning("Generation failed: %s", exc)
+        logger.warning("Generation failed: %r", exc)
         yield sse_event({"error": INFER_ERROR})
         return
 

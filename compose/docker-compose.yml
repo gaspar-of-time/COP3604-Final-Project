@@ -80,9 +80,9 @@ services:
         - "/usr/bin/bash"
         - "-c"
         - "BODY='{\"model\":\"qwen2.5:1.5b-instruct\",\"prompt\":\"hi\",\"stream\":false,\"options\":{\"num_predict\":1}}'; exec 3<>/dev/tcp/127.0.0.1/11434 && printf 'POST /api/generate HTTP/1.1\\r\\nHost: localhost\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' \"$${#BODY}\" \"$$BODY\" >&3 && grep -q '\"response\"' <&3"
-      interval: 30s
-      timeout: 60s
-      retries: 3
+      interval: 60s
+      timeout: 120s
+      retries: 5
       start_period: 120s
     deploy:
       resources:
@@ -106,9 +106,9 @@ services:
         - "/usr/bin/bash"
         - "-c"
         - "BODY='{\"model\":\"qwen2.5:1.5b-instruct\",\"prompt\":\"hi\",\"stream\":false,\"options\":{\"num_predict\":1}}'; exec 3<>/dev/tcp/127.0.0.1/11434 && printf 'POST /api/generate HTTP/1.1\\r\\nHost: localhost\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' \"$${#BODY}\" \"$$BODY\" >&3 && grep -q '\"response\"' <&3"
-      interval: 30s
-      timeout: 60s
-      retries: 3
+      interval: 60s
+      timeout: 120s
+      retries: 5
       start_period: 120s
     deploy:
       resources:

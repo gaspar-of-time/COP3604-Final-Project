@@ -38,7 +38,7 @@ Contract followed by Terraform, Docker Compose, scripts, application code, monit
 ## 4. AI Models, Rate Limiting & Autoscaling
 
 - **Chat:** `qwen2.5:1.5b-instruct` (CPU only) | **Embeddings:** `nomic-embed-text` (`768`-d, CPU only)
-- **Nginx (`/ask`):** `30r/m` per IP, `burst=5`, HTTP `429`, `proxy_buffering off`, `300s` timeouts.
+- **Nginx (`/ask`):** `30r/m` per IP, `burst=10`, HTTP `429`, `proxy_buffering off`, `300s` timeouts.
 - **Autoscaler:** polls `web` CPU every `15s`; scales `3..6` (`>60%` for 2 checks up, `<20%` for 4 checks down).
 
 ## 5. Deployment Order

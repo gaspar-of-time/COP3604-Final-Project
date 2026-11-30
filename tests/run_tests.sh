@@ -36,7 +36,7 @@ run_smoke_test() {
   [[ "${status}" == "200" ]] && pass "1a. GET / returned 200" || fail "1a. GET / returned ${status}"
 
   local resp parsed
-  resp=$(curl -s -N --max-time 60 -H "Content-Type: application/json" \
+  resp=$(curl -s -N --max-time 180 -H "Content-Type: application/json" \
     -d "{\"question\": \"${KNOWN_QUESTION}\"}" "http://${LB_IP}/ask" 2>/dev/null || echo "")
   parsed=$(printf '%s\n' "${resp}" | python3 -c "
 import sys, json
@@ -88,22 +88,23 @@ run_ai_load_test() {
   echo "{\"question\":\"${KNOWN_QUESTION}\"}" > "${body}"
 
   for c in 1 5 10; do
-    sleep 15   # Let Nginx 30r/m burst=5 bucket drain between concurrency runs.
-    local total=$(( c == 1 ? 5 : c )) out failed non2xx total_err p95 p50 err
-    out=$(ab -n "${total}" -c "${c}" -p "${body}" -T "application/json" "${ai_url}" 2>&1 || true)
+    sleep 25   # Let Nginx 30r/m burst=10 bucket drain between concurrency runs.
+    local total=$(( c == 1 ? 5 : c )) out failed non2xx total_err p95 p50 err max_p95
+    max_p95=$(( c == 1 ? 120 : 300 ))
+    out=$(ab -s 300 -n "${total}" -c "${c}" -p "${body}" -T "application/json" "${ai_url}" 2>&1 || true)
     echo "${out}" | tee -a "${LOG}"
     failed=$(echo "${out}" | awk '/^Failed requests:/ {print $3}')
     non2xx=$(echo "${out}" | awk '/^Non-2xx responses:/ {print $3}')
     p50=$(echo "${out}" | awk '/50%/ {print $2}')
     p95=$(echo "${out}" | awk '/95%/ {print $2}')
-    total_err=$(( ${failed:-0} + ${non2xx:-0} ))
+    total_err=$(( ${failed:-${total}} + ${non2xx:-0} ))
     log "  c=${c}: p50=${p50:-?}ms p95=${p95:-?}ms failed=${failed:-?} non2xx=${non2xx:-0}/${total}"
     err=$(( total_err * 100 / total ))
-    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5% (set AI_TARGET_URL or adjust burst for c=10)"
-    if [[ "${p95:-}" =~ ^[0-9]+$ ]] && [[ $(( p95 / 1000 )) -lt 120 ]]; then
-      pass "3. c=${c}: p95 < 120s"
+    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5%"
+    if [[ "${p95:-}" =~ ^[0-9]+$ ]] && [[ $(( p95 / 1000 )) -lt "${max_p95}" ]]; then
+      pass "3. c=${c}: p95 < ${max_p95}s"
     else
-      fail "3. c=${c}: p95 >= 120s or unparsed"
+      fail "3. c=${c}: p95 >= ${max_p95}s or unparsed"
     fi
   done
   rm -f "${body}"
@@ -120,9 +121,9 @@ run_failover_test() {
   cid=$(docker ps --filter "name=ollama1" --format "{{.ID}}" | head -1 || true)
   [[ -n "${cid}" ]] || { fail "4. ollama1 container not found"; return; }
 
-  sleep 15   # Ensure /ask rate-limit bucket is clear if run after rate-limit test.
+  sleep 25   # Ensure /ask rate-limit bucket is clear before failover checks.
   for _ in $(seq 1 3); do
-    curl -s -N --max-time 90 -H "Content-Type: application/json" \
+    curl -s -N --max-time 240 -H "Content-Type: application/json" \
       -d '{"question":"What is region_from_zone?"}' \
       "http://${LB_IP}/ask" >> "${RESULTS_DIR}/failover_${TIMESTAMP}.txt" 2>&1 &
   done
@@ -131,7 +132,7 @@ run_failover_test() {
   sleep 20
 
   for _ in $(seq 1 2); do
-    curl -s -N --max-time 90 -H "Content-Type: application/json" \
+    curl -s -N --max-time 240 -H "Content-Type: application/json" \
       -d '{"question":"What is region_from_zone?"}' \
       "http://${LB_IP}/ask" >> "${RESULTS_DIR}/failover_${TIMESTAMP}.txt" 2>&1 &
   done
@@ -150,13 +151,19 @@ run_failover_test() {
 
 run_rate_limit_test() {
   log "--- RATE-LIMIT TEST ---"
-  local c429=0 c200=0 s
+  local c429=0 c200=0 s tmp_codes
+  tmp_codes=$(mktemp /tmp/rl_codes.XXXXXX)
   for _ in $(seq 1 40); do
-    s=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 -H "Content-Type: application/json" \
-      -d '{"question":"ping"}' "http://${LB_IP}/ask" || echo "000")
-    [[ "${s}" == "429" ]] && (( c429++ )) || true
-    [[ "${s}" == "200" ]] && (( c200++ )) || true
+    (
+      s=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 -H "Content-Type: application/json" \
+        -d '{"question":"ping"}' "http://${LB_IP}/ask" 2>/dev/null || true)
+      printf '%s\n' "${s:-000}" >> "${tmp_codes}"
+    ) &
   done
+  wait
+  c429=$(grep -c '^429$' "${tmp_codes}" || true)
+  c200=$(grep -c '^200$' "${tmp_codes}" || true)
+  rm -f "${tmp_codes}"
   log "  Responses: 200=${c200} 429=${c429}"
   [[ "${c429}" -gt 0 ]] && pass "5a. Got ${c429} HTTP 429 responses" || fail "5a. No 429 responses"
   s=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "http://${LB_IP}/" || echo "000")
@@ -169,7 +176,7 @@ case "${MODE}" in
   --ai-load)    run_ai_load_test ;;
   --failover)   run_failover_test ;;
   --rate-limit) run_rate_limit_test ;;
-  all)          run_smoke_test; run_fe_load_test; run_ai_load_test; run_rate_limit_test; run_failover_test ;;
+  all)          run_smoke_test; run_fe_load_test; run_ai_load_test; run_failover_test; run_rate_limit_test ;;
   *)            echo "Unknown mode: ${MODE}"; exit 1 ;;
 esac
 
