@@ -97,7 +97,7 @@ run_ai_load_test() {
     total_err=$(( ${failed:-0} + ${non2xx:-0} ))
     log "  c=${c}: p50=${p50:-?}ms p95=${p95:-?}ms failed=${failed:-?} non2xx=${non2xx:-0}/${total}"
     err=$(( total_err * 100 / total ))
-    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5% (check if /ask 429 rate limit triggered)"
+    [[ "${err}" -lt 5 ]] && pass "3. c=${c}: error rate ${err}% < 5%" || fail "3. c=${c}: error rate ${err}% >= 5% (set AI_TARGET_URL or adjust burst for c=10)"
     if [[ "${p95:-}" =~ ^[0-9]+$ ]] && [[ $(( p95 / 1000 )) -lt 120 ]]; then
       pass "3. c=${c}: p95 < 120s"
     else
