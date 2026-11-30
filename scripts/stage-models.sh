@@ -29,8 +29,10 @@ gcloud compute disks create "$TMP_DISK" --project="$PROJECT_ID" --zone="$ZONE" -
 gcloud compute instances attach-disk "$TMP_VM" --disk="$TMP_DISK" --zone="$ZONE" --project="$PROJECT_ID" --device-name=models-disk
 
 # Wait for IAP SSH readiness
+echo "Waiting for SSH"
 SSH_READY=0
 for i in $(seq 1 30); do
+  echo $i
   if gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap --command="echo ok" 2>/dev/null | grep -q "ok"; then
     SSH_READY=1
     break
@@ -39,14 +41,14 @@ for i in $(seq 1 30); do
   sleep 10
 done
 [[ "$SSH_READY" -eq 1 ]] || { echo "ERROR: SSH timeout" >&2; exit 1; }
-
+echo "SSH Ready"
 mkdir -p docs
 gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap --command="lscpu" > docs/cpu-check.txt
 
 # Provision LVM /models, verify AVX2, pull/verify models, then detach cleanly.
-echo "getting ready to ssh"
 gcloud compute ssh "$TMP_VM" --zone="$ZONE" --project="$PROJECT_ID" --tunnel-through-iap -- bash << 'ENDSSH'
 set -euo pipefail
+sudo su -
 grep -qi avx2 /proc/cpuinfo || { echo "ERROR: AVX2 required" >&2; exit 1; }
 
 apt-get update -qq && apt-get install -y -qq lvm2 curl
