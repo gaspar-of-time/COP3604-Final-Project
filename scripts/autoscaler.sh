@@ -46,9 +46,10 @@ while true; do
     continue
   fi
 
+  # Normalize CPUPerc against the 0.5 vCPU container limit so 0.5 cores = 100%.
   avg_cpu=$(docker stats --no-stream --format '{{.CPUPerc}}' "${web_ids[@]}" 2>/dev/null \
     | tr -d '%' \
-    | awk '{ sum += $1; n++ } END { if (n > 0) printf "%.2f", sum / n; else print "0.00" }')
+    | awk '{ sum += $1 * 2; n++ } END { if (n > 0) printf "%.2f", sum / n; else print "0.00" }')
 
   if awk -v cpu="$avg_cpu" -v hi="$HIGH_THRESHOLD" 'BEGIN { exit !(cpu > hi) }'; then
     high_count=$((high_count + 1))
