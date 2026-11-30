@@ -58,13 +58,15 @@ ensure_secret_version() {
   local project_id="$1"
   local token="$2"
   local secret_id="$3"
-  local versions_json has_enabled random_pw b64_pw payload
+  local http_code random_pw b64_pw payload
 
-  versions_json=$(curl -fsS -H "Authorization: Bearer ${token}" \
-    "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions?filter=state%3AENABLED")
-  has_enabled=$(printf '%s' "$versions_json" | jq -r '(.versions // []) | length')
+  # Probe latest:access instead of listing /versions (secretAccessor lacks versions.list).
+  http_code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+    "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions/latest:access")
 
-  if [ "$has_enabled" -eq 0 ]; then
+  if [ "$http_code" = "200" ]; then
+    log_skip "secret ${secret_id} version"
+  elif [ "$http_code" = "404" ] || [ "$http_code" = "400" ]; then
     log_doing "generate and add version for secret ${secret_id}"
     random_pw=$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | tr -dc 'A-Za-z0-9' | cut -c1-24)
     if [ "${#random_pw}" -ne 24 ]; then
@@ -80,7 +82,8 @@ ensure_secret_version() {
       "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}:addVersion" >/dev/null
     unset random_pw b64_pw payload
   else
-    log_skip "secret ${secret_id} version"
+    printf '[%s] ERROR: Secret Manager check for %s returned HTTP %s\n' "$(date -Is)" "$secret_id" "$http_code" >&2
+    return 1
   fi
 }
 
