@@ -58,15 +58,33 @@ ensure_secret_version() {
   local project_id="$1"
   local token="$2"
   local secret_id="$3"
-  local http_code random_pw b64_pw payload
+  local http_code body_file random_pw b64_pw payload
 
-  # Probe latest:access instead of listing /versions (secretAccessor lacks versions.list).
-  http_code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+  if command -v gcloud >/dev/null 2>&1; then
+    if gcloud secrets versions access latest --secret="${secret_id}" --project="${project_id}" >/dev/null 2>&1; then
+      log_skip "secret ${secret_id} version"
+      return 0
+    fi
+    log_doing "generate and add version for secret ${secret_id}"
+    random_pw=$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | tr -dc 'A-Za-z0-9' | cut -c1-24)
+    if [ "${#random_pw}" -ne 24 ]; then
+      printf '[%s] ERROR: failed to generate 24-char secret for %s\n' "$(date -Is)" "$secret_id" >&2
+      return 1
+    fi
+    printf '%s' "$random_pw" | gcloud secrets versions add "${secret_id}" --project="${project_id}" --data-file=- >/dev/null
+    unset random_pw
+    return 0
+  fi
+
+  body_file=$(mktemp /tmp/sm-resp.XXXXXX)
+  http_code=$(curl -sS -o "$body_file" -w '%{http_code}' -H "Authorization: Bearer ${token}" \
     "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions/latest:access")
 
   if [ "$http_code" = "200" ]; then
+    rm -f "$body_file"
     log_skip "secret ${secret_id} version"
   elif [ "$http_code" = "404" ] || [ "$http_code" = "400" ]; then
+    rm -f "$body_file"
     log_doing "generate and add version for secret ${secret_id}"
     random_pw=$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | tr -dc 'A-Za-z0-9' | cut -c1-24)
     if [ "${#random_pw}" -ne 24 ]; then
@@ -75,14 +93,22 @@ ensure_secret_version() {
     fi
     b64_pw=$(printf '%s' "$random_pw" | base64 -w0)
     payload=$(jq -n --arg data "$b64_pw" '{payload: {data: $data}}')
-    printf '%s' "$payload" | curl -fsS -X POST \
+    body_file=$(mktemp /tmp/sm-add.XXXXXX)
+    http_code=$(printf '%s' "$payload" | curl -sS -o "$body_file" -w '%{http_code}' -X POST \
       -H "Authorization: Bearer ${token}" \
       -H "Content-Type: application/json" \
       --data-binary @- \
-      "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}:addVersion" >/dev/null
+      "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}:addVersion")
     unset random_pw b64_pw payload
+    if [ "$http_code" != "200" ]; then
+      printf '[%s] ERROR: Secret Manager addVersion for %s failed (HTTP %s): %s\n' "$(date -Is)" "$secret_id" "$http_code" "$(cat "$body_file")" >&2
+      rm -f "$body_file"
+      return 1
+    fi
+    rm -f "$body_file"
   else
-    printf '[%s] ERROR: Secret Manager check for %s returned HTTP %s\n' "$(date -Is)" "$secret_id" "$http_code" >&2
+    printf '[%s] ERROR: Secret Manager access for %s failed (HTTP %s): %s\n' "$(date -Is)" "$secret_id" "$http_code" "$(cat "$body_file")" >&2
+    rm -f "$body_file"
     return 1
   fi
 }
@@ -92,6 +118,11 @@ fetch_secret_value() {
   local token="$2"
   local secret_id="$3"
   local access_json
+
+  if command -v gcloud >/dev/null 2>&1; then
+    gcloud secrets versions access latest --secret="${secret_id}" --project="${project_id}"
+    return 0
+  fi
 
   access_json=$(curl -fsS -H "Authorization: Bearer ${token}" \
     "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/${secret_id}/versions/latest:access")
