@@ -11,5 +11,5 @@
 | prom/prometheus:v2.55.1 | https://hub.docker.com/r/prom/prometheus | Apache-2.0 | 2026-11-29 |
 | grafana/grafana:11.3.1 | https://hub.docker.com/r/grafana/grafana | AGPL-3.0-only | 2026-11-29 |
 | prom/node-exporter:v1.13.1 | https://hub.docker.com/r/prom/node-exporter | Apache-2.0 | 2026-11-29 |
-| python:3.12.16-slim | https://hub.docker.com/_/python | PSF-2.0 | 2026-11-29 |
+| python:3.12.9-slim | https://hub.docker.com/_/python | PSF-2.0 | 2026-11-29 |
 | hashicorp/terraform-provider-google & magic-modules docs (`data/functions/`, `data/guides/`) | https://github.com/hashicorp/terraform-provider-google | MPL-2.0 | 2026-11-29 |

@@ -22,12 +22,12 @@ Contract followed by Terraform, Docker Compose, scripts, application code, monit
 | Service | Image | Port(s) | Host Binding | CPU | Memory | Networks |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `lb` | `nginx:1.27.3-alpine` | `80` | `80:80` | `1.0` | `128M` | `frontend_net` |
-| `web` | `python:3.12.16-slim` (FastAPI) | `8000` | internal | `0.5` | `256M` | `frontend_net`, `backend_net` |
+| `web` | `python:3.12.9-slim` (FastAPI) | `8000` | internal | `0.5` | `256M` | `frontend_net`, `backend_net` |
 | `infer-lb` | `haproxy:3.0.31-alpine` | `11434`, `8404` | internal | `0.5` | `128M` | `backend_net` |
 | `ollama1` | `ollama/ollama:0.5.7` | `11434` | internal | `3.0` | `4096M` | `backend_net` |
 | `ollama2` | `ollama/ollama:0.5.7` | `11434` | internal | `3.0` | `4096M` | `backend_net` |
 | `db` | `pgvector/pgvector:0.8.7-pg16` | `5432` | internal | `1.0` | `1536M` | `backend_net` |
-| `ingest` | `python:3.12.16-slim` (one-shot) | none | none | `0.5` | `256M` | `backend_net` |
+| `ingest` | `python:3.12.9-slim` (one-shot) | none | none | `0.5` | `256M` | `backend_net` |
 | `prometheus` | `prom/prometheus:v2.55.1` | `9090` | `127.0.0.1:9090` | `0.5` | `512M` | `monitor_net`, `frontend_net`, `backend_net` |
 | `grafana` | `grafana/grafana:11.3.1` | `3000` | `127.0.0.1:3000` | `0.5` | `256M` | `monitor_net` |
 | `node-exporter` | `prom/node-exporter:v1.13.1` | `9100` | `127.0.0.1:9100` | `0.1` | `64M` | `monitor_net` |
